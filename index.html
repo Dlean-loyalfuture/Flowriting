@@ -268,7 +268,11 @@ input[type="checkbox"]{accent-color:var(--navy);width:18px;height:18px;margin-to
 .chunks{list-style:none;margin:0;padding:0;display:grid;min-width:0}
 .chunk{display:grid;gap:10px;padding:14px 16px;border:var(--box-border);border-radius:var(--panel-r);background:var(--card);min-width:0}
 .chunk-head{display:flex;gap:10px;align-items:flex-start;min-width:0}
-.chunk-head .pt-text{flex:1;min-width:0;padding-top:3px}
+.chunk-head .pt-wrap{flex:1;min-width:0;padding-top:3px}
+.en-btn{justify-self:start;align-self:start;background:none;border:0;padding:0;font-family:var(--f-ui);font-size:.78rem;color:var(--muted);text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.en-btn:hover{color:var(--navy)}
+.en-row{display:flex;gap:10px;align-items:center;margin-top:4px}
+input.en-input{font-size:.95rem;padding:6px 10px}
 .picks{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .picks legend{font-family:var(--f-ui);font-size:.85rem;font-weight:700;padding:0;margin-bottom:6px;float:left;width:100%}
 .pick{position:relative;cursor:pointer;font-family:var(--f-ui)}
@@ -494,7 +498,7 @@ const CONFIG = {
   remoteEndpoint: '/api/writeflow',  // backend proxy (never call the model from the browser)
   allowPeek: true,
   demo: true,
-  storageKey: 'writeflow.demo.v11'
+  storageKey: 'writeflow.demo.v11b'
 };
 
 /* Three phases set the look: draft (pencil sketch) → shape (structured notes) → final (APA 7 student paper). */
@@ -640,7 +644,7 @@ const BN = {
   noOneExplains:  'কেউ বলে না কী expected',
   talk:           'ছাত্ররা বাক্য নিয়ে চিন্তা করে, শিক্ষকরা পুরো কাঠামো নিয়ে।',
   markWhy:        'Claim আগে দিলাম, যাতে reader শুরুতেই বোঝে সমস্যাটা শুধু grammar না।',
-  flagNote:       'এই link টা ঠিক লাগছে না: is it really a contrast?'
+  flagNote:       'This link does not feel right: is it really a contrast?'
 };
 
 /* =========================================================
@@ -1459,7 +1463,7 @@ function buildParagraphs(){
     .map(g=>({g, x:Math.min(...g.map(n=>n.r.x)), y:Math.min(...g.map(n=>n.r.y))}))
     .sort((a,b)=> (Math.round(a.y/160) - Math.round(b.y/160)) || (a.x - b.x));
   const old = state.paragraphs, used = new Set(), prev = {};
-  old.forEach(p=>p.points.forEach((pt,k)=>{ prev[pt.bubbleId] = {purposeId:pt.purposeId || '', purposeNote:pt.purposeNote || '', link:pt.link || '', k}; }));
+  old.forEach(p=>p.points.forEach((pt,k)=>{ prev[pt.bubbleId] = {purposeId:pt.purposeId || '', purposeNote:pt.purposeNote || '', link:pt.link || '', english:pt.english || '', k}; }));
   state.paragraphs = groups.map(({g})=>{
     const ids = g.map(n=>n.b.id);
     let best = null, bestN = 0;
@@ -1476,7 +1480,7 @@ function buildParagraphs(){
       const was = prev[n.b.id] || {};
       return {bubbleId:n.b.id, text:n.b.text,
         cards:cardsUnder(n.b.id).map(c=>({id:c.id, source:c.source, text:c.text})),
-        purposeId:was.purposeId || '', purposeNote:was.purposeNote || '', link:was.link || ''};
+        purposeId:was.purposeId || '', purposeNote:was.purposeNote || '', link:was.link || '', english:was.english || ''};
     });
     if(pts[0]) pts[0].link = '';
     return Object.assign({}, base, {points:pts}, named ? {label:named} : {});
@@ -1488,9 +1492,10 @@ function ptMeta(pt, k){
   if(!link && !purp) return '';
   return '<span class="pt-meta">' + (link ? '<span class="pt-link">'+esc(link)+'</span>' : '') + (purp ? '<span class="pill alt">'+esc(purp)+'</span>' : '') + '</span>';
 }
-function pointsView(p){
+/* bare: show only the chunks themselves. Used on Topic sentences, before any purpose or link is decided. */
+function pointsView(p, bare){
   return '<ul class="points">' + p.points.map((pt,k) =>
-    '<li class="point">' + ptMeta(pt, k) + '<p class="pt-text">'+esc(pt.text)+'</p>' + srcChips(pt.cards) + '</li>').join('') + '</ul>';
+    '<li class="point">' + (bare ? '' : ptMeta(pt, k)) + ptTextHTML(p, pt) + srcChips(pt.cards) + '</li>').join('') + '</ul>';
 }
 function phrasesHTML(id){
   const r = RELATIONS.find(x=>x.id===id);
@@ -1513,7 +1518,7 @@ function chunkEditor(p){
     const mv = d => '<button type="button" class="icon-btn" data-act="chunk-move" data-dir="'+d+'" data-pid="'+p.id+'" data-ref="'+pt.bubbleId+'" '+((d<0 ? k===0 : k===n-1)?'disabled':'')+' aria-label="Move chunk '+(k+1)+(d<0?' up':' down')+'">'+(d<0?'↑':'↓')+'</button>';
     return (k > 0 ? linkRow(p, pt, k) : '') +
       '<li class="chunk">' +
-        '<div class="chunk-head"><span class="o-num">'+(k+1)+'</span><p class="pt-text">'+esc(pt.text)+'</p>' +
+        '<div class="chunk-head"><span class="o-num">'+(k+1)+'</span><div class="pt-wrap">'+ptTextHTML(p, pt)+'</div>' +
           (n > 1 ? '<span class="move">'+mv(-1)+mv(1)+'</span>' : '') + '</div>' +
         srcChips(pt.cards) +
         '<fieldset class="picks"><legend>What this chunk does</legend>' +
@@ -1522,6 +1527,23 @@ function chunkEditor(p){
         '<input type="text" class="content cnote" id="cn-'+pt.bubbleId+'" data-cnote="'+key+'" data-pid="'+p.id+'" data-track="chunk-note" value="'+esc(pt.purposeNote || '')+'" placeholder="…or in your own words, any language">' +
       '</li>';
   }).join('') + '</ol>';
+}
+/* A point first said in another language can be restated in English. The prompt is a small text link,
+   shown only on points with non-Latin script; it never blocks the learner. Later screens show the English. */
+const L1_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+function hasL1(t){ return L1_SCRIPT.test(String(t || '')); }
+function ptText(pt){ return String(pt.english || '').trim() || pt.text; }
+let openEn = null;
+function ptTextHTML(p, pt){
+  const key = p.id+'|'+pt.bubbleId, en = String(pt.english || '').trim();
+  let h = '<p class="pt-text"'+(en ? ' title="'+esc(pt.text)+'"' : '')+'>'+esc(ptText(pt))+'</p>';
+  if(!hasL1(pt.text)) return h;
+  if(openEn === key){
+    return h + '<span class="en-row"><label class="sr" for="en-'+pt.bubbleId+'">This point in English</label>' +
+      '<input type="text" class="content en-input" id="en-'+pt.bubbleId+'" data-en="'+key+'" data-track="english" value="'+esc(en)+'" placeholder="This point in English">' +
+      '<button type="button" class="link-btn" data-act="en-done">Done</button></span>';
+  }
+  return h + '<button type="button" class="en-btn" data-act="en-open" data-key="'+key+'">'+(en ? 'edit English' : 'in English?')+'</button>';
 }
 function hasPurpose(pt){ return !!(pt.purposeId || String(pt.purposeNote || '').trim()); }
 function chunksReady(p){ return p.points.every((pt,k)=>hasPurpose(pt) && (k === 0 || !!pt.link)); }
@@ -1567,7 +1589,7 @@ function renderFocus(mode){
   const topicReminder = '<p class="reminder"><span class="mini">Your topic sentence</span>'+esc(p.topic)+'</p>';
   let body = '<p class="group-name">'+esc(p.label)+'</p>';
   if(mode==='topics'){
-    body += pointsView(p) +
+    body += pointsView(p, true) +
       '<label class="field-label" for="f-topic-'+p.id+'">Topic sentence</label>' +
       '<textarea id="f-topic-'+p.id+'" rows="2" data-bind="topic" data-pid="'+p.id+'" data-track="topic" data-prompt="topics" placeholder="…">'+esc(p.topic)+'</textarea>';
   } else if(mode==='chunks'){
@@ -1598,7 +1620,7 @@ function citesOf(pt){
 function outlinePoints(p){
   return '<ol class="o-points">' + p.points.map((pt,k)=>
     (k > 0 ? '<li class="o-link">↳ '+esc(relName(pt.link) || 'No relation named')+'</li>' : '') +
-    '<li class="o-point"><span class="o-letter">'+letter(k)+'.</span><span><span class="o-purpose">['+esc(purposeLabel(pt) || 'No purpose yet')+']</span> '+esc(pt.text)+' '+esc(citesOf(pt))+'</span></li>').join('') + '</ol>';
+    '<li class="o-point"><span class="o-letter">'+letter(k)+'.</span><span><span class="o-purpose">['+esc(purposeLabel(pt) || 'No purpose yet')+']</span> '+esc(ptText(pt))+' '+esc(citesOf(pt))+'</span></li>').join('') + '</ol>';
 }
 function outlineCard(p, i, n, opts){
   opts = opts || {};
@@ -1675,7 +1697,7 @@ function spotOf(key){
   if(kind === 'plink') return {where:'Link into '+P, text:relName(p.link) || 'No relation named'};
   if(!pt) return {where:P+', a chunk you have since removed', text:''};
   if(kind === 'clink') return {where:P+', link into chunk '+letter(k), text:relName(pt.link) || 'No relation named'};
-  return {where:P+', chunk '+letter(k), text:pt.text};
+  return {where:P+', chunk '+letter(k), text:ptText(pt)};
 }
 function decisionsFor(key){
   const {kind, p, i, k, pt} = parseKey(key), out = [], ps = state.paragraphs;
@@ -1732,7 +1754,7 @@ function reviewOutline(){
     h += rvRow('topic:'+p.id, 'rv-topic', '<span class="rv-lab">Topic sentence.</span> '+esc(p.topic));
     p.points.forEach((pt,k)=>{
       if(k > 0) h += rvRow('clink:'+p.id+':'+pt.bubbleId, 'rv-clink', '↳ '+esc(relName(pt.link) || 'No relation named'));
-      h += rvRow('chunk:'+p.id+':'+pt.bubbleId, 'rv-chunk', '<span class="rv-letter">'+letter(k)+'.</span><span class="rv-purpose">['+esc(purposeLabel(pt) || 'No purpose yet')+']</span> '+esc(pt.text)+' '+esc(citesOf(pt)));
+      h += rvRow('chunk:'+p.id+':'+pt.bubbleId, 'rv-chunk', '<span class="rv-letter">'+letter(k)+'.</span><span class="rv-purpose">['+esc(purposeLabel(pt) || 'No purpose yet')+']</span> '+esc(ptText(pt))+' '+esc(citesOf(pt)));
     });
     h += rvRow('synth:'+p.id, 'rv-synth', '<span class="rv-lab">Synthesis.</span> '+esc(p.synthesis || ''));
   });
@@ -1757,7 +1779,7 @@ function traceList(){
 function globalShow(id){
   const ps = state.paragraphs;
   if(id === 'landing') return esc(state.conclusion || 'Not written yet.');
-  if(id === 'blocks') return '<ul class="gl-list">' + ps.map((p,i)=>'<li><b>'+roman(i+1)+'. '+esc(p.label)+'</b>: '+p.points.map(pt=>esc(pt.text)).join(' · ')+'</li>').join('') + '</ul>';
+  if(id === 'blocks') return '<ul class="gl-list">' + ps.map((p,i)=>'<li><b>'+roman(i+1)+'. '+esc(p.label)+'</b>: '+p.points.map(pt=>esc(ptText(pt))).join(' · ')+'</li>').join('') + '</ul>';
   if(id === 'flow') return '<div class="gl-flow">' + ps.map((p,i)=>(i ? '<span class="gl-rel">'+esc(relName(p.link) || 'no link named')+'</span>' : '')+'<span>'+roman(i+1)+'. '+esc(p.label)+'</span>').join('') + '</div>';
   const n = leftOut();
   if(!n.length) return 'Nothing set aside or left unsure.';
@@ -1799,6 +1821,18 @@ function rfield(key, p, label, rows){
   return '<label class="field-label" for="rv-'+key+'-'+p.id+'">'+label+'</label>' +
     '<textarea id="rv-'+key+'-'+p.id+'" rows="'+(rows||2)+'" data-bind="'+key+'" data-pid="'+p.id+'" data-track="'+key+'">'+esc(p[key] || '')+'</textarea>';
 }
+/* Mixed-language rule: the outline's frame (paragraph names, topic sentences, syntheses, landing) is written in English;
+   chunk notes may stay in the first language until drafting. Either way the learner decides; nothing is required. */
+function l1Note(){
+  const ps = state.paragraphs;
+  const chunks = ps.reduce((a,p)=>a + p.points.filter(pt=>hasL1(ptText(pt))).length, 0);
+  const frame = ps.reduce((a,p)=>a + [p.label, p.topic, p.synthesis].filter(hasL1).length, 0) + (hasL1(state.conclusion) ? 1 : 0);
+  if(!chunks && !frame) return '';
+  const parts = [];
+  if(chunks) parts.push(chunks+' point'+(chunks===1?' is':'s are')+' still in your first language. That is fine as a note for drafting; use “in English?” if you want to restate '+(chunks===1?'it':'them')+' now.');
+  if(frame) parts.push(frame+' line'+(frame===1?'':'s')+' of the frame (names, topic sentences, syntheses, landing) '+(frame===1?'is':'are')+' not in English yet. Readers of your outline will need '+(frame===1?'it':'them')+' in English.');
+  return '<p class="note l1-note">'+parts.join(' ')+'</p>';
+}
 function renderReview(){
   const ps = state.paragraphs, n = ps.length;
   return '<section class="stage">' +
@@ -1810,6 +1844,7 @@ function renderReview(){
     step(3, 'Talk through the four big decisions', 'Every review rests on these four, whatever you marked. Say why you made each one, then keep it or change it.') +
     globalsHTML() +
     step(4, 'Revise', 'Make your changes here, in the same structure. To regroup paragraphs, go back to the source map; your work is kept.') +
+    l1Note() +
     '<ol class="outline rv-edit">' + ps.map((p,i)=>'<li class="o-item">' + (i > 0 ? paraLinkRow(p, i) : '') + '<article class="o-card edit">' +
       '<div class="o-top"><span class="o-num">'+(i+1)+'</span><label class="sr" for="rl-'+p.id+'">Paragraph name</label>' +
         '<input type="text" class="group-label content" id="rl-'+p.id+'" data-bind="label" data-pid="'+p.id+'" data-track="label" value="'+esc(p.label)+'">' +
@@ -1875,7 +1910,7 @@ function outlineText(){
     p.points.forEach((pt,k)=>{
       const srcs = Array.from(new Set(pt.cards.map(c=>stripParens(citeOf(c.source))))).join('; ');
       const meta = [k > 0 && pt.link ? relName(pt.link) : '', purposeLabel(pt)].filter(Boolean).join(' · ');
-      parts.push('   '+(i+1)+'.'+(k+1)+' '+(meta ? '['+meta+'] ' : '')+pt.text+(srcs ? ' ('+srcs+')' : ''));
+      parts.push('   '+(i+1)+'.'+(k+1)+' '+(meta ? '['+meta+'] ' : '')+ptText(pt)+(srcs ? ' ('+srcs+')' : ''));
     });
     if(p.synthesis) parts.push('   Synthesis: '+p.synthesis);
     if(i<ps.length-1 && ps[i+1].link) parts.push('   → Paragraph '+(i+2)+': '+relName(ps[i+1].link));
@@ -2042,6 +2077,11 @@ const actions = {
     if(cleared) cue('Moved. Name the links around this chunk again.');
   },
   down(b){ movePara(b.dataset.pid, 1); },
+  'en-open'(b){
+    openEn = b.dataset.key; render();
+    const i = main.querySelector('[data-en="'+openEn+'"]'); if(i) i.focus();
+  },
+  'en-done'(){ Logger.log('english_restated', {}); openEn = null; render(); },
   'to-review'(){ snapshot('logic'); openFlag = null; go('review'); },
   'flag-open'(b){
     openFlag = b.dataset.key; render();
@@ -2099,6 +2139,9 @@ main.addEventListener('click', e => {
   }
   fn(b, e);
 });
+main.addEventListener('keydown', e => {
+  if(e.key === 'Enter' && e.target.dataset && e.target.dataset.en){ e.preventDefault(); Logger.log('english_restated', {}); openEn = null; render(); }
+});
 main.addEventListener('dblclick', e => {
   const t = e.target.closest('.btext'); if(t && t.contentEditable !== 'true') startEdit(t.dataset.bid);
 });
@@ -2129,6 +2172,11 @@ main.addEventListener('input', e => {
   if(el.dataset.themeIds){
     for(const id of el.dataset.themeIds.split(',')){ const bub = itemById(id); if(bub) bub.theme = el.value; }
     save(); return;
+  }
+  if(el.dataset.en){
+    const parts = el.dataset.en.split('|'), p = findP(parts[0]); if(!p) return;
+    const pt = p.points.find(x=>x.bubbleId===parts[1]); if(pt){ pt.english = el.value; save(); }
+    return;
   }
   if(el.id === 'flag-note'){ const er = $('#flag-err'); if(er) er.hidden = true; return; }
   if(el.dataset.tracewhy){
@@ -2429,13 +2477,14 @@ function buildSample(full){
     place('Methodology and discussion', 420, ARCHIVE_Y + 18, 'archive');
   }
   b1.theme = b2.theme = b3.theme = 'Language and structure'; b4.theme = b5.theme = 'Unspoken expectations';
-  const pt = (b, purposeId, link, purposeNote) => ({bubbleId:b.id, text:b.text, cards:cardsUnder(b.id).map(c=>({id:c.id, source:c.source, text:c.text})),
+  /* The first language appears only while brainstorming on the map; from topic sentences on, the example is in English. */
+  const pt = (b, purposeId, link, purposeNote, english) => ({bubbleId:b.id, text:b.text, english:english || '', cards:cardsUnder(b.id).map(c=>({id:c.id, source:c.source, text:c.text})),
     purposeId, purposeNote:purposeNote || '', link:link || ''});
   const P1 = uid(), P2 = uid();
   state.paragraphs = [
     {id:P1, label:'Language and structure',
      topic:'Graduate writers struggle with more than grammar: thesis structure and a lack of explicit instruction matter as much.',
-     points:[pt(b1,'common'), pt(b2,'different','contrast'), pt(b3,'gap','explain')],
+     points:[pt(b1,'common','','','Not only grammar: structure is hard too'), pt(b2,'different','contrast'), pt(b3,'gap','explain')],
      synthesis:'Taken together, the difficulty lies less in grammar than in knowing what structure is expected, and students are rarely taught it.',
      link:'', marks:[]},
     {id:P2, label:'Unspoken expectations',
